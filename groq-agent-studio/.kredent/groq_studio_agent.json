@@ -1,0 +1,26 @@
+{
+  "gateway_url": "https://kredent-gateway.onrender.com",
+  "agents": {
+    "groq-orchestrator": {
+      "agent_id": "agt_01a2942418d776dba44a58689aa8014f",
+      "issuer": "https://auth.acme.internal",
+      "key_id": "kid_groq_01_1797782871",
+      "private_key_pem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIIXcrNLWKpNOJc7QKmaoNeQAjEbyOZm3RzlqFomb1EOj\n-----END PRIVATE KEY-----\n",
+      "delegation_id": "del_01a29435a3d37dd395a1635d4496e38c"
+    },
+    "groq-research-agent": {
+      "agent_id": "agt_01a294241add7fcc84ab31cbb039937a",
+      "issuer": "https://auth.acme.internal",
+      "key_id": "kid_groq_02_1797782871",
+      "private_key_pem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIN32oYnH85LcOluiZ4nIHxRKHFSOnborONMYqVttqTK9\n-----END PRIVATE KEY-----\n",
+      "delegation_id": "del_01a29435a49e7a0e96420eed20ae4666"
+    },
+    "groq-operator-agent": {
+      "agent_id": "agt_01a294241c9c7b088e419a0bcf4b010d",
+      "issuer": "https://auth.acme.internal",
+      "key_id": "kid_groq_03_1797782871",
+      "private_key_pem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIG+fe6OpvLq4ZB/j8SBfs5g1F+z8ZmjxcNZ4Etufh5kQ\n-----END PRIVATE KEY-----\n",
+      "delegation_id": "del_01a29435a5437b488a858b54fa2b671e"
+    }
+  }
+}

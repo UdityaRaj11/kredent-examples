@@ -17,12 +17,13 @@ import argparse
 import asyncio
 import json
 import os
+import time
 from pathlib import Path
 
 import httpx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from kredent import AsyncControlPlaneClient, AsyncKredentClient
+from kredent import AsyncControlPlaneClient, AsyncKredentClient, KredentApiError
 
 
 def _generate_ed25519_pem() -> tuple[str, str]:
@@ -132,17 +133,30 @@ async def bootstrap(
     ) as cp:
         # 1. Register 3 agents with distinct Ed25519 keypairs
         agents_cfg: dict[str, dict[str, str]] = {}
+        existing_agents: list[dict] | None = None
+        run_tag = int(time.time())
         for idx, name in enumerate(
             ("groq-orchestrator", "groq-research-agent", "groq-operator-agent"), start=1
         ):
             priv_pem, pub_pem = _generate_ed25519_pem()
-            key_id = f"kid_groq_{idx:02d}"
-            agent = await cp.register_agent(
-                name=name,
-                framework="groq",
-                environment="production",
-                owner="team_ops",
-            )
+            key_id = f"kid_groq_{idx:02d}_{run_tag}"
+            try:
+                agent = await cp.register_agent(
+                    name=name,
+                    framework="groq",
+                    environment="production",
+                    owner="team_ops",
+                )
+            except KredentApiError as exc:
+                if exc.status_code != 409:
+                    raise
+                if existing_agents is None:
+                    existing_agents = await cp.list_agents()
+                agent = next(
+                    a
+                    for a in existing_agents
+                    if a["name"] == name and a["environment"] == "production"
+                )
             await cp.register_credential(
                 agent["id"],
                 issuer=issuer,
@@ -221,7 +235,15 @@ async def bootstrap(
 
         # 3. Register MCP & REST tools
         base = downstream_base_url.rstrip("/")
-        await cp.register_tool(
+
+        async def _register_tool(**kwargs: object) -> None:
+            try:
+                await cp.register_tool(**kwargs)  # type: ignore[arg-type]
+            except KredentApiError as exc:
+                if exc.status_code != 409:
+                    raise
+
+        await _register_tool(
             name="workspace-mcp",
             protocol="mcp",
             endpoint=f"{base}/mcp",
@@ -258,7 +280,7 @@ async def bootstrap(
                 },
             ],
         )
-        await cp.register_tool(
+        await _register_tool(
             name="ops-rest-api",
             protocol="http",
             endpoint=base,
@@ -316,7 +338,14 @@ async def bootstrap(
         )
 
         # 4. Publish policy & sync signed bundle to Gateway
-        pol = await cp.create_policy(name="groq-studio-guardrails")
+        try:
+            pol = await cp.create_policy(name="groq-studio-guardrails")
+        except KredentApiError as exc:
+            if exc.status_code != 409:
+                raise
+            pol = next(
+                p for p in await cp.list_policies() if p["name"] == "groq-studio-guardrails"
+            )
         await cp.publish_policy_version(
             pol["id"],
             rego_source=rego_source,
