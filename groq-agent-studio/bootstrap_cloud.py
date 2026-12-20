@@ -19,6 +19,7 @@ import json
 import os
 from pathlib import Path
 
+import httpx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from kredent import AsyncControlPlaneClient, AsyncKredentClient
@@ -101,6 +102,18 @@ def _build_rules_spec() -> dict:
     }
 
 
+async def _prewarm_services(cp_url: str, gateway_url: str, downstream_base_url: str) -> None:
+    """Wake sleeping free-tier services (e.g., Render) before API calls."""
+    targets = [
+        f"{cp_url.rstrip('/')}/api/v1/health",
+        f"{gateway_url.rstrip('/')}/api/v1/health",
+        f"{downstream_base_url.rstrip('/')}/health",
+    ]
+    print("Waking hosted services (may take up to ~50s on free tier)...")
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        await asyncio.gather(*(client.get(url) for url in targets), return_exceptions=True)
+
+
 async def bootstrap(
     cp_url: str,
     gateway_url: str,
@@ -112,7 +125,11 @@ async def bootstrap(
     rego_path = Path(__file__).resolve().with_name("policy.rego")
     rego_source = rego_path.read_text(encoding="utf-8")
 
-    async with AsyncControlPlaneClient(control_plane_url=cp_url, token=token) as cp:
+    await _prewarm_services(cp_url, gateway_url, downstream_base_url)
+
+    async with AsyncControlPlaneClient(
+        control_plane_url=cp_url, token=token, timeout_seconds=60.0
+    ) as cp:
         # 1. Register 3 agents with distinct Ed25519 keypairs
         agents_cfg: dict[str, dict[str, str]] = {}
         for idx, name in enumerate(
@@ -307,7 +324,9 @@ async def bootstrap(
         )
         bundle = await cp.issue_bundle()
 
-    async with AsyncKredentClient(gateway_url=gateway_url, token_provider=token) as gw:
+    async with AsyncKredentClient(
+        gateway_url=gateway_url, token_provider=token, timeout_seconds=60.0
+    ) as gw:
         await gw.sync_bundle(bundle, token=token)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

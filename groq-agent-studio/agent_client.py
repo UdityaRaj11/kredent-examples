@@ -141,6 +141,7 @@ class GatewayToolClient:
             gw_clients[agent_name] = AsyncKredentClient(
                 gateway_url=gateway_url,
                 token_provider=signer,
+                timeout_seconds=60.0,
             )
             delegations[agent_name] = str(entry["delegation_id"])
         return cls(
